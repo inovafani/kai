@@ -210,6 +210,18 @@ describe("assistant reply composer", () => {
     });
   });
 
+  it("keeps a place name the traveller just typed on its own", async () => {
+    const result = await composeAssistantReply({
+      deterministicReply: "Komodo is a good call. Komodo's main liveaboard season is April to November. When are you thinking of going?",
+      latestUserMessage: "komodo",
+      conversationHistory: []
+    });
+
+    expect(result.reply).toBe(
+      "Komodo is a good call. Komodo's main liveaboard season is April to November. When are you thinking of going?"
+    );
+  });
+
   it("removes repeated greetings from LLM rewrites after the welcome message", async () => {
     const result = await composeAssistantReply({
       deterministicReply:

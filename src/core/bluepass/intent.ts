@@ -118,10 +118,19 @@ export function extractBluePassInquiryIntent(
   if (phoneMatch) intent.travellerPhone = phoneMatch[1].trim();
   else if (barePhone) intent.travellerPhone = barePhone[1].trim();
 
+  // The `m` flag matters: messages are joined with newlines, and without it `$` only matched the very
+  // end of the whole chat, so the name was forgotten as soon as the traveller sent anything after it.
   const nameMatch = text.match(
-    /\b(?:my name is|name is|i am|i'm)\s+([A-Za-z][A-Za-z' -]{1,60})(?=,|\.|$|\s+(?:email|phone|whatsapp)\b)/i
+    /\b(?:my name is|name is|i am|i'm)\s+([A-Za-z][A-Za-z' -]{1,60})(?=,|\.|$|\s+(?:email|phone|whatsapp)\b)/im
   );
   if (nameMatch) intent.travellerName = nameMatch[1].trim();
+  else {
+    // "Tom Test, tom@example.com": a name and an email on one line is how most people give both.
+    const beforeEmail = text.match(/^[ \t]*([A-Za-z][A-Za-z' -]{1,40}?)[ \t]*[,;:-][ \t]*[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}[ \t]*$/im)?.[1].trim();
+    if (beforeEmail && beforeEmail.split(/\s+/).length <= 4 && !/\b(?:e-?mail|mail|me|at|is|my|contact|reach|send|phone|whatsapp|address|here)\b/i.test(beforeEmail)) {
+      intent.travellerName = beforeEmail;
+    }
+  }
 
   return intent;
 }
@@ -171,15 +180,18 @@ function extractDateWindow(text: string, lowerText: string) {
   if (lowerText.includes("tomorrow")) return "tomorrow";
   if (lowerText.includes("next week")) return "next week";
 
+  // Next to a day number, "dec" and "sept." count as the month too ("dec 12 i think"). Alone they do not
+  // (the fallback below stays full names only), so a name like "Jan" or "Mar" is never read as a month.
+  const monthWord = "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
   const fullDayMonthMatch = text.match(
-    /\b(\d{1,2})(?:st|nd|rd|th)?[ \t]*(?:of\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:[ \t]*,?[ \t]*(\d{4}))?\b/i
+    new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[ \\t]*(?:of\\s+)?(${monthWord})\\b\\.?(?:[ \\t]*,?[ \\t]*(\\d{4}))?\\b`, "i")
   );
   if (fullDayMonthMatch) {
     return formatDayMonthDate(fullDayMonthMatch[1], fullDayMonthMatch[2], fullDayMonthMatch[3]);
   }
 
   const fullMonthDayMatch = text.match(
-    /\b(january|february|march|april|may|june|july|august|september|october|november|december)[ \t]*(\d{1,2})(?:st|nd|rd|th)?(?:[ \t]*,?[ \t]*(\d{4}))?\b/i
+    new RegExp(`\\b(${monthWord})\\b\\.?[ \\t]*(\\d{1,2})(?:st|nd|rd|th)?(?:[ \\t]*,?[ \\t]*(\\d{4}))?\\b`, "i")
   );
   if (fullMonthDayMatch) {
     return formatDayMonthDate(fullMonthDayMatch[2], fullMonthDayMatch[1], fullMonthDayMatch[3]);
@@ -195,8 +207,12 @@ function formatDayMonthDate(day: string, month: string, year?: string) {
   return [String(Number(day)), titleCaseMonth(month), year].filter(Boolean).join(" ");
 }
 
+const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// "dec" and "sept" become "December" and "September"; full names pass through unchanged.
 function titleCaseMonth(month: string) {
-  return month.slice(0, 1).toUpperCase() + month.slice(1).toLowerCase();
+  const prefix = month.slice(0, 3).toLowerCase();
+  return FULL_MONTHS.find((full) => full.toLowerCase().startsWith(prefix)) ?? month;
 }
 
 function unique(values: string[]) {

@@ -182,9 +182,14 @@ function removeUnrequestedBullets(reply: string, latestUserMessage?: string | nu
     .join("\n");
 }
 
-function removeRepeatedUserMessage(reply: string, latestUserMessage?: string | null) {
+function removeRepeatedUserMessage(reply: string, latestUserMessage?: string | null, deterministicReply?: string) {
   const userMessage = latestUserMessage?.trim();
   if (!userMessage || userMessage.length < 6) {
+    return reply;
+  }
+  // The code-authored reply already says it ("komodo" -> "Komodo is a good call"): that is the
+  // answer using the traveller's word, not an echo, so cutting it leaves " is a good call".
+  if (deterministicReply?.toLowerCase().includes(userMessage.toLowerCase())) {
     return reply;
   }
 
@@ -223,7 +228,7 @@ function capSentences(reply: string, latestUserMessage?: string | null) {
 
 function applyNaturalnessCheck(
   reply: string,
-  input: Pick<ComposeAssistantReplyInput, "latestUserMessage" | "conversationHistory">,
+  input: Pick<ComposeAssistantReplyInput, "latestUserMessage" | "conversationHistory" | "deterministicReply">,
   options: { capSentences?: boolean; fromLlm?: boolean } = {}
 ) {
   const cleaned = limitQuestions(
@@ -232,7 +237,8 @@ function applyNaturalnessCheck(
         avoidRepeatedIStart(options.fromLlm ? removeRepeatedGreeting(reply) : reply, input.conversationHistory),
         input.latestUserMessage
       ),
-      input.latestUserMessage
+      input.latestUserMessage,
+      input.deterministicReply
     )
   );
 

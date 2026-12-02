@@ -157,4 +157,20 @@ describe("bare phone numbers", () => {
     const intent = extractBluePassInquiryIntent(["19 July 2026 for 4 people, budget USD 10000"]);
     expect(intent.travellerPhone).toBeUndefined();
   });
+  it("keeps the name once the traveller sends something after it", () => {
+    const intent = extractBluePassInquiryIntent(["my name is Tom Test", "tom.test@example.com", "Send enquiry"]);
+    expect(intent.travellerName).toBe("Tom Test");
+    expect(intent.travellerEmail).toBe("tom.test@example.com");
+  });
+
+  it("reads a name and an email given on one line", () => {
+    expect(extractBluePassInquiryIntent(["Tom Test, tom.test@example.com"]).travellerName).toBe("Tom Test");
+    expect(extractBluePassInquiryIntent(["email me at tom@example.com"]).travellerName).toBeUndefined();
+  });
+
+  it("reads abbreviated months next to a day, and only there", () => {
+    expect(extractBluePassInquiryIntent(["about 8 of us at dec 12 i think"]).dateWindow).toBe("12 December");
+    expect(extractBluePassInquiryIntent(["12 sept"]).dateWindow).toBe("12 September");
+    expect(extractBluePassInquiryIntent(["my friend Jan is coming"]).dateWindow).toBeUndefined();
+  });
 });
