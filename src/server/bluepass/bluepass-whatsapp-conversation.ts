@@ -4,7 +4,7 @@ import {
   isBluePassResetConversationRequest,
   normalizeBluePassConversationText
 } from "@/core/bluepass/conversation-intent";
-import { resolveBluePassGate } from "@/core/bluepass/market";
+import { identitySkipsMarketGate, resolveBluePassGate } from "@/core/bluepass/market";
 import { prisma } from "@/lib/prisma";
 import {
   createAssistantMessage,
@@ -208,7 +208,7 @@ async function handleBluePassTravellerMarketplaceWhatsAppMessage(
   // Someone who's hurt, or who asks for a person, never gets "Australia or Indonesia?" first.
   const skipsGate = isEmergencyMessage(input.body) || shouldHandOffToPerson(input.body, previousKaiMessage);
   const gatePrompt =
-    options.resetConversation || options.overrideAssistantContent || options.identityPersona || skipsGate
+    options.resetConversation || options.overrideAssistantContent || identitySkipsMarketGate(options.identityPersona) || skipsGate
       ? null
       : resolveBluePassGate([...priorTravellerMessages, input.body]).prompt;
   const effectiveOverrideContent = options.overrideAssistantContent ?? gatePrompt ?? undefined;

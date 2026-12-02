@@ -5,6 +5,7 @@ import {
   buildBluePassRegionPrompt,
   classifyBluePassMarket,
   classifyBluePassRegion,
+  identitySkipsMarketGate,
   resolveBluePassGate
 } from "./market";
 
@@ -145,5 +146,11 @@ describe("market gate copy", () => {
     expect(BLUEPASS_REGIONS.AUSTRALIA).toContain("Great Barrier Reef");
     expect(BLUEPASS_REGIONS.AUSTRALIA).toContain("Tasmania");
     expect(BLUEPASS_REGIONS.INDONESIA).toEqual(["Komodo", "Raja Ampat"]);
+  });
+  it("skips the market question only for a registered operator or partner, not a returning traveller", () => {
+    expect(identitySkipsMarketGate("OPERATOR")).toBe(true);
+    expect(identitySkipsMarketGate("PARTNER")).toBe(true);
+    expect(identitySkipsMarketGate("TRAVELLER")).toBe(false);
+    expect(identitySkipsMarketGate(null)).toBe(false);
   });
 });

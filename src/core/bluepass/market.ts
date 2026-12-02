@@ -242,6 +242,15 @@ export function bluePassCommissionSummary(market?: BluePassMarket): {
   return { total: 20, operatorNet: 80, platformFee: 7 };
 }
 
+/**
+ * Only a registered operator or partner skips "Australia or Indonesia?": their market comes from their
+ * onboarding. A plain traveller who once sent an enquiry is still a traveller picking a trip, and
+ * skipping the gate for them left Kai guessing the market (and never asking again, even after a reset).
+ */
+export function identitySkipsMarketGate(persona?: string | null) {
+  return persona === "OPERATOR" || persona === "PARTNER";
+}
+
 export type BluePassGateStep = "MARKET" | "REGION" | "READY";
 
 export type BluePassGate = {
