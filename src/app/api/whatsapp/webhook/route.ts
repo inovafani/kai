@@ -252,6 +252,8 @@ export async function POST(request: Request) {
         }
       }
     } catch (error) {
+      // Without this the only trace is the receipt outcome "operator_response_failed", with no reason.
+      console.error("BluePass operator response failed", response.action, response.inquiryId ?? "unresolved", error);
       failures.push({
         inquiryId: response.inquiryId ?? "unresolved",
         reason: error instanceof Error ? error.message : "Operator callback failed."
