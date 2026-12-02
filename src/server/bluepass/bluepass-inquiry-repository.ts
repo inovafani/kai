@@ -885,10 +885,21 @@ export async function handleBluePassOperatorResponse(
       inquiry,
       action: input.action
     });
+    // An operator who accepts again is usually still waiting for the next step: if no price has been
+    // given yet, ask for it again instead of staying silent.
+    const quote = input.action === "accept" ? await getBluePassQuote({ quoteId: inquiry.id }) : null;
+    const operatorFollowUp =
+      quote?.status === "NEEDS_FINAL_PRICE"
+        ? await requestOperatorAcceptPriceDetails({
+            inquiry,
+            providerMessageId: input.providerMessageId,
+            operatorPhone: input.operatorPhone
+          })
+        : null;
     return {
       inquiry,
       travellerNotification: notificationDelivery.notification,
-      operatorFollowUp: null,
+      operatorFollowUp,
       notificationRecovery: {
         state: notificationDelivery.state,
         uncertainPrior: notificationDelivery.uncertainPrior
