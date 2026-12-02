@@ -990,6 +990,22 @@ export async function handleBluePassOperatorResponse(
       })
     : null;
 
+  const travellerFirstName = updated.travellerName ?? "the traveller";
+  if (input.action === "decline") {
+    await sendOperatorAcknowledgement({
+      inquiry: updated,
+      operatorPhone: input.operatorPhone,
+      body: `Understood, thanks for letting us know. I've told ${travellerFirstName} it isn't possible.`
+    });
+  } else if (!operatorFollowUp && (input.action === "accept" || input.action === "counter")) {
+    // A price is already on the quote (traveller budget or the operator's reply), so nothing more is needed.
+    await sendOperatorAcknowledgement({
+      inquiry: updated,
+      operatorPhone: input.operatorPhone,
+      body: `Got it, thanks. I've passed your ${input.action === "accept" ? "yes" : "offer"} on to ${travellerFirstName} and I'll message you when they respond.`
+    });
+  }
+
   return {
     inquiry: updated,
     travellerNotification: notificationDelivery.notification,
@@ -2331,6 +2347,12 @@ function describeTrip(inquiry: BluePassInquiry, owner = "your") {
   return details ? `${trip} (${details})` : trip;
 }
 
+// " for 12 guests on 12 December", or "" when the enquiry has neither detail.
+function describeOperatorAskTrip(inquiry: BluePassInquiry) {
+  const guests = inquiry.guests ? `${inquiry.guests} guest${inquiry.guests === 1 ? "" : "s"}` : null;
+  return [guests ? ` for ${guests}` : "", inquiry.dateWindow ? ` on ${inquiry.dateWindow}` : ""].join("");
+}
+
 function describeStatus(status: BluePassInquiry["status"], participant: "traveller" | "operator") {
   if (status === "OPERATOR_PENDING") return participant === "operator" ? "waiting on your reply" : "with the operator, waiting on their reply";
   if (status === "DRAFT" || status === "READY_TO_DISPATCH") return "saved and on its way to the operator";
@@ -2754,14 +2776,7 @@ async function sendOperatorPriceFollowUpPrompt(input: {
   requestFailedEventType: string;
 }) {
   const operatorPhone = input.operatorPhone ?? input.inquiry.operatorPhone;
-  const prompt = [
-    input.intro,
-    "",
-    "Suggested format:",
-    "Available 18 July 2026. Final price USD 3,900 per cabin/night. Includes meals, dives, crew, tanks and weights. Excludes flights, park fees, alcohol and tips. Condition: 30% deposit to hold.",
-    "",
-    "BluePass will attach your reply to the latest pending inquiry automatically."
-  ].join("\n");
+  const prompt = input.intro;
 
   await createBluePassInquiryEvent({
     inquiry: input.inquiry,
@@ -2774,7 +2789,7 @@ async function sendOperatorPriceFollowUpPrompt(input: {
     }
   });
 
-  if (!operatorPhone || process.env.WHATSAPP_OPERATOR_COUNTER_REQUEST_SEND_MODE !== "text") {
+  if (!operatorPhone || !operatorWhatsAppFollowUpsEnabled()) {
     return {
       requested: true,
       channel: "event" as const,
@@ -2818,6 +2833,24 @@ async function sendOperatorPriceFollowUpPrompt(input: {
   }
 }
 
+// On by default: the operator only learns what to do next from these messages. Set
+// WHATSAPP_OPERATOR_COUNTER_REQUEST_SEND_MODE=off to keep them in the event log only.
+function operatorWhatsAppFollowUpsEnabled() {
+  return process.env.WHATSAPP_OPERATOR_COUNTER_REQUEST_SEND_MODE?.trim().toLowerCase() !== "off";
+}
+
+// Best-effort "got it" to the operator after their reply; never blocks or fails the response.
+async function sendOperatorAcknowledgement(input: { inquiry: BluePassInquiry; operatorPhone?: string | null; body: string }) {
+  const operatorPhone = input.operatorPhone ?? input.inquiry.operatorPhone;
+  if (!operatorPhone || !operatorWhatsAppFollowUpsEnabled()) return;
+
+  try {
+    await sendWhatsAppText({ to: operatorPhone, role: "ops", body: input.body });
+  } catch {
+    // The operator's reply is already applied; a missed courtesy message is not worth failing it.
+  }
+}
+
 async function requestOperatorCounterDetails(input: {
   inquiry: BluePassInquiry;
   providerMessageId?: string | null;
@@ -2825,7 +2858,7 @@ async function requestOperatorCounterDetails(input: {
 }) {
   return sendOperatorPriceFollowUpPrompt({
     ...input,
-    intro: `Please reply with the counter-offer details for ${input.inquiry.travellerName ?? "this traveller"}'s ${input.inquiry.selectedYachtName ?? "BluePass"} inquiry.`,
+    intro: `Happy to hear your offer for ${input.inquiry.travellerName ?? "this traveller"}'s ${input.inquiry.selectedYachtName ?? "BluePass"} enquiry. Reply with the date you can do and your final price, e.g. "Available 18 July. USD 3,900. Includes meals and crew."`,
     requestedEventType: "OPERATOR_COUNTER_DETAILS_REQUESTED",
     requestFailedEventType: "OPERATOR_COUNTER_DETAILS_REQUEST_FAILED"
   });
@@ -2843,7 +2876,7 @@ async function requestOperatorAcceptPriceDetails(input: {
 }) {
   return sendOperatorPriceFollowUpPrompt({
     ...input,
-    intro: `Thanks for accepting! ${input.inquiry.travellerName ?? "This traveller"} did not state a budget, so please reply with your price for the ${input.inquiry.selectedYachtName ?? "BluePass"} inquiry so BluePass can share a quote.`,
+    intro: `Thanks for accepting! ${input.inquiry.travellerName ?? "This traveller"} didn't give a budget. What's your final price${describeOperatorAskTrip(input.inquiry)}? Just reply with the price, e.g. USD 3,900. ${input.inquiry.travellerName ?? "They"} will see it as soon as you send it.`,
     requestedEventType: "OPERATOR_ACCEPT_PRICE_REQUESTED",
     requestFailedEventType: "OPERATOR_ACCEPT_PRICE_REQUEST_FAILED"
   });

@@ -892,8 +892,8 @@ describe("bluepass inquiry repository", () => {
     expect(result.operatorFollowUp).toMatchObject({
       requested: true
     });
-    expect(result.operatorFollowUp?.prompt).toContain("did not state a budget");
-    expect(result.operatorFollowUp?.prompt).toContain("Suggested format:");
+    expect(result.operatorFollowUp?.prompt).toContain("didn't give a budget");
+    expect(result.operatorFollowUp?.prompt).toContain("USD 3,900");
     expect(event).not.toBeNull();
   }, 20_000);
 
@@ -1097,7 +1097,7 @@ describe("bluepass inquiry repository", () => {
     expect(result.operatorFollowUp).toMatchObject({
       requested: true
     });
-    expect(result.operatorFollowUp?.prompt).toContain("Suggested format:");
+    expect(result.operatorFollowUp?.prompt).toContain("Available 18 July");
     expect(result.operatorFollowUp?.prompt).not.toContain(`counter:${created.inquiry.id}`);
     expect(messages).toEqual([]);
     expect(event?.metadata).toMatchObject({

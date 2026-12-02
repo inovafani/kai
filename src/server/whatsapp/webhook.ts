@@ -241,6 +241,18 @@ function parseBluePassOperatorResponse(
         };
       }
 
+      // "USD 3,900" on its own: the answer to Kai's "what's your final price?" after an accept. Only
+      // reached for known operator senders, and only a short message that is mostly a price.
+      if (looksLikePriceOnlyReply(trimmedPayload)) {
+        return {
+          action: "counter",
+          inquiryId: null,
+          providerMessageId: message.id ?? null,
+          operatorPhone: message.from ?? null,
+          counterText: trimmedPayload
+        };
+      }
+
       return null;
     }
 
@@ -293,6 +305,14 @@ function looksLikeCounterDetails(value: string) {
   const hasCommercialDetails = /\b(?:price|usd|\$|includes?|excludes?|deposit|condition)\b/.test(normalized);
 
   return hasAvailability && hasCommercialDetails;
+}
+
+// A currency code or "$" next to an amount, in a message of at most 12 words ("USD 3,900", "$3900 total",
+// "final price is IDR 45,000,000 for everyone"). Longer text stays conversation.
+function looksLikePriceOnlyReply(value: string) {
+  if (value.split(/\s+/).length > 12) return false;
+
+  return /(?:\b(?:usd|idr|eur|aud)\s*\$?\s*|\$\s*)(?:\d{1,3}(?:,\d{3})+|\d{3,9})\b/i.test(value);
 }
 
 function looksLikeAcceptDetails(value: string) {

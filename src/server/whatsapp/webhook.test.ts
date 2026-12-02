@@ -707,6 +707,22 @@ describe("strict known-operator parsing", () => {
     ]);
   });
 
+  it("treats a short price-only reply from a known operator as their offer, and nobody else's", () => {
+    const priceReply = (from: string, body: string) =>
+      extractBluePassOperatorResponsesFromWhatsAppWebhook(
+        payloadWith({ from, id: `wamid.price.${from}`, type: "text", text: { body } }),
+        { knownOperatorPhones: ["+6285337210180"] }
+      );
+
+    expect(priceReply("6285337210180", "USD 3,900")[0]).toMatchObject({ action: "counter", counterText: "USD 3,900" });
+    expect(priceReply("6285337210180", "$3900 total please")[0]).toMatchObject({ action: "counter" });
+    // a traveller quoting a number is still just conversation
+    expect(priceReply("6285156246329", "USD 3,900")).toEqual([]);
+    // a long message, or a bare number with no currency, is not read as a price
+    expect(priceReply("6285337210180", "ok thanks, I will think about whether $3,900 is right for us and call you later tonight")).toEqual([]);
+    expect(priceReply("6285337210180", "3900")).toEqual([]);
+  });
+
   it("matches known operators across stored phone formats", () => {
     const responses = extractBluePassOperatorResponsesFromWhatsAppWebhook(
       payloadWith({ from: "+6285337210180", id: "wamid.operator.fmt", type: "text", text: { body: "accept" } }),
