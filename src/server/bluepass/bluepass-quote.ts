@@ -283,9 +283,9 @@ async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; q
   }
 
   const body = [
-    `Nice one, your quote for ${input.quote.selectedYachtName ?? input.quote.operatorName ?? "your trip"} is approved.`,
-    "I'm now sorting out how to pay and the operator's final confirmation.",
-    "It's not booked until you've paid and they've confirmed."
+    `Thanks, your quote for ${input.quote.selectedYachtName ?? input.quote.operatorName ?? "your trip"} is approved.`,
+    "I've asked the operator to hold your spot and send the payment details, and I'll message you as soon as they do.",
+    "You haven't been charged, and it's not booked until you've paid and they've confirmed."
   ].join(" ");
 
   try {
@@ -304,7 +304,7 @@ async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; q
                   travellerName: input.inquiry.travellerName ?? "BluePass traveller",
                   tripSummary: formatQuoteTrip(input.quote),
                   operatorName: input.quote.selectedYachtName ?? input.quote.operatorName ?? "BluePass operator",
-                  status: "Quote approved. Payment and the operator's final confirmation are next."
+                  status: "Quote approved. Waiting for the operator to hold your spot and send payment details."
                 }).map((text) => ({ type: "text", text }))
               }
             ]
