@@ -1,8 +1,11 @@
 import type { BluePassInquiry, Prisma } from "@prisma/client";
 import { calculateConservationContributionCents } from "@/core/bluepass/ledger";
 import { prisma } from "@/lib/prisma";
-import { sendTemplateMessage, sendWhatsAppText } from "@/server/whatsapp/client";
+import { sendTemplateMessage, sendWhatsAppInteractiveButtons, sendWhatsAppText } from "@/server/whatsapp/client";
 import { buildTravellerInquiryUpdateParams, whatsappTemplateNames } from "@/server/whatsapp/templates";
+
+// Sent as the text of the operator's "I've held the spot" button: payment goes through the BluePass quote page.
+export const BLUEPASS_PAY_VIA_BLUEPASS_MARKER = "pay-on-bluepass";
 
 export type BluePassQuoteStatus = "NEEDS_FINAL_PRICE" | "READY_FOR_TRAVELLER" | "TRAVELLER_APPROVED";
 export type BluePassQuoteOperationalStatus = BluePassQuoteStatus | "PAYMENT_READY" | "PAID" | "BOOKING_CONFIRMED";
@@ -227,8 +230,8 @@ async function notifyOperatorQuoteApproved(input: { inquiry: BluePassInquiry; qu
 
   const body = [
     `${input.inquiry.travellerName ?? "The traveller"} approved the BluePass quote for ${formatQuoteTrip(input.quote)}.`,
-    "Please hold the spot, then reply here with how the guest pays. For example:",
-    "Slot held. Payment link: [link]. Deposit USD 800, balance due 30 days before. Booking ref ABC123.",
+    "Please hold the dates on your side, then tap \"I've held the spot\" below. The guest then pays BluePass securely on their quote page.",
+    "Prefer your own payment link? Reply with it instead, e.g. Slot held. Payment link: [link]. Deposit USD 800, balance due 30 days before. Booking ref ABC123.",
     "Once they've paid, reply: Booking confirmed. Payment received. Ref ABC123.",
     input.quote.quoteUrl ? `Quote: ${input.quote.quoteUrl}` : null
   ]
@@ -236,10 +239,11 @@ async function notifyOperatorQuoteApproved(input: { inquiry: BluePassInquiry; qu
     .join("\n");
 
   try {
-    const result = await sendWhatsAppText({
+    const result = await sendWhatsAppInteractiveButtons({
       to: input.inquiry.operatorPhone,
       role: "ops",
-      body
+      body,
+      buttons: [{ id: `payment_ready:${input.inquiry.id} ${BLUEPASS_PAY_VIA_BLUEPASS_MARKER}`, title: "I've held the spot" }]
     });
 
     await createQuoteApprovalNotificationEvent({

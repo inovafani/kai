@@ -19,7 +19,11 @@ import {
 } from "@/server/phone/normalize-local-phone";
 import { sendTemplateMessage, sendWhatsAppText } from "@/server/whatsapp/client";
 import { resolveBluePassOperatorDirectoryPhone } from "./bluepass-operator-directory";
-import { createBluePassQuoteDraftForOperatorResponse, getBluePassQuote } from "./bluepass-quote";
+import {
+  BLUEPASS_PAY_VIA_BLUEPASS_MARKER,
+  createBluePassQuoteDraftForOperatorResponse,
+  getBluePassQuote
+} from "./bluepass-quote";
 import {
   buildOperatorInquiryFreeText,
   buildOperatorInquiryTemplatePayload,
@@ -2132,8 +2136,14 @@ async function handleBluePassPaymentReadyOperatorResponse(input: {
   providerMessageId?: string | null;
   operatorPhone?: string | null;
 }) {
-  const paymentText = input.paymentText?.trim();
   const quote = await getBluePassQuote({ quoteId: input.inquiry.id });
+  // The operator's "I've held the spot" button carries a marker instead of typed details: the guest pays on the quote page.
+  const paymentText =
+    input.paymentText?.trim() === BLUEPASS_PAY_VIA_BLUEPASS_MARKER
+      ? quote?.quoteUrl
+        ? `Pay securely on BluePass: ${quote.quoteUrl}`
+        : "Pay securely on your BluePass quote page."
+      : input.paymentText?.trim();
 
   if (!paymentText) {
     await createBluePassInquiryEvent({

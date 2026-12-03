@@ -76,6 +76,27 @@ describe("WhatsApp client", () => {
     expect(result).toEqual({ providerMessageId: "wamid.out.buttons" });
   });
 
+  it("sends a button whose reply id differs from its title", async () => {
+    process.env.META_GRAPH_VERSION = "v20.0";
+    process.env.WHATSAPP_ACCESS_TOKEN = "test_access_token";
+    process.env.WHATSAPP_PHONE_ID_KAI = "1115079071692326";
+
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ messages: [{ id: "wamid.out.idbutton" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendWhatsAppInteractiveButtons({
+      to: "085337210180",
+      role: "kai",
+      body: "Hold the spot?",
+      buttons: [{ id: "payment_ready:abc123 pay-on-bluepass", title: "I've held the spot" }]
+    });
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body));
+    expect(body.interactive.action.buttons).toEqual([
+      { type: "reply", reply: { id: "payment_ready:abc123 pay-on-bluepass", title: "I've held the spot" } }
+    ]);
+  });
+
   it("truncates button titles longer than WhatsApp's 20-character limit", async () => {
     process.env.META_GRAPH_VERSION = "v20.0";
     process.env.WHATSAPP_ACCESS_TOKEN = "test_access_token";

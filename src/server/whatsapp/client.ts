@@ -33,7 +33,8 @@ export type WhatsAppInteractiveButtonsMessage = {
   to: string;
   role?: WhatsAppSenderRole;
   body: string;
-  buttons: string[];
+  // A plain string uses the title as the reply id; {id,title} lets the id carry a command.
+  buttons: Array<string | { id: string; title: string }>;
 };
 
 type WhatsAppTemplateApiPayload = {
@@ -178,17 +179,16 @@ const maxWhatsAppInteractiveButtons = 3;
 export async function sendWhatsAppInteractiveButtons(
   message: WhatsAppInteractiveButtonsMessage
 ): Promise<WhatsAppSendResult> {
-  const usableButtonTitles = message.buttons
-    .map((title) => title.trim())
-    .filter((title) => title.length > 0)
-    .slice(0, maxWhatsAppInteractiveButtons)
-    .map((title) =>
-      title.length > maxWhatsAppInteractiveButtonTitleLength
-        ? title.slice(0, maxWhatsAppInteractiveButtonTitleLength)
-        : title
-    );
+  const truncateTitle = (title: string) => title.trim().slice(0, maxWhatsAppInteractiveButtonTitleLength);
+  const usableButtons = message.buttons
+    .map((button) => {
+      const title = truncateTitle(typeof button === "string" ? button : button.title);
+      return { id: typeof button === "string" ? title : button.id.trim(), title };
+    })
+    .filter((button) => button.title.length > 0 && button.id.length > 0)
+    .slice(0, maxWhatsAppInteractiveButtons);
 
-  if (usableButtonTitles.length === 0) {
+  if (usableButtons.length === 0) {
     return sendWhatsAppText({ to: message.to, role: message.role, body: message.body });
   }
 
@@ -200,9 +200,9 @@ export async function sendWhatsAppInteractiveButtons(
       type: "button",
       body: { text: message.body },
       action: {
-        buttons: usableButtonTitles.map((title) => ({
+        buttons: usableButtons.map((button) => ({
           type: "reply" as const,
-          reply: { id: title, title }
+          reply: { id: button.id, title: button.title }
         }))
       }
     }
