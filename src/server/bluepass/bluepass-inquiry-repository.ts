@@ -718,7 +718,9 @@ async function ensureBluePassTravellerNotifiedForOperatorAction(input: {
       inquiry: input.inquiry,
       action: input.action,
       counterText: input.counterText?.trim() || anchorText("counterText"),
-      quoteUrl
+      quoteUrl,
+      // A price sent after a yes is the final price, not a different offer.
+      afterAccept: initialEvents.some((event) => event.type === bluePassOperatorActionAnchorEventTypes.accept)
     });
   }
   if (!content) {
@@ -2084,6 +2086,7 @@ function buildOperatorResponseTravellerNotification(input: {
   action: Exclude<BluePassOperatorResponseAction, "payment_ready" | "booking_confirmed">;
   counterText?: string | null;
   quoteUrl?: string | null;
+  afterAccept?: boolean;
 }) {
   const yachtName = input.inquiry.selectedYachtName ?? input.inquiry.operatorName ?? "the operator";
   const quoteLink = input.quoteUrl ? ` Quote link: ${input.quoteUrl}` : "";
@@ -2099,9 +2102,14 @@ function buildOperatorResponseTravellerNotification(input: {
   }
 
   const counterText = input.counterText?.trim();
-  const details = counterText
-    ? ` Here's what they said: ${counterText}`
+  const sentence = counterText && !/[.!?]$/.test(counterText) ? `${counterText}.` : counterText;
+  const details = sentence
+    ? ` Here's what they said: ${sentence}`
     : " I'm waiting on the details from them and will pass them on as soon as they land.";
+
+  if (input.afterAccept) {
+    return `${yachtName} has sent the final price for ${trip}.${details} You can take it, ask for changes or have me compare other options.${quoteLink}`;
+  }
 
   return `${yachtName} has come back with a different offer for ${trip}.${details} You can take it, ask for changes or have me compare other options.${quoteLink}`;
 }

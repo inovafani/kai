@@ -227,7 +227,9 @@ async function notifyOperatorQuoteApproved(input: { inquiry: BluePassInquiry; qu
 
   const body = [
     `${input.inquiry.travellerName ?? "The traveller"} approved the BluePass quote for ${formatQuoteTrip(input.quote)}.`,
-    "Please hold the spot and send through how the guest pays, plus your final confirmation.",
+    "Please hold the spot, then reply here with how the guest pays. For example:",
+    "Slot held. Payment link: [link]. Deposit USD 800, balance due 30 days before. Booking ref ABC123.",
+    "Once they've paid, reply: Booking confirmed. Payment received. Ref ABC123.",
     input.quote.quoteUrl ? `Quote: ${input.quote.quoteUrl}` : null
   ]
     .filter(Boolean)

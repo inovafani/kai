@@ -347,6 +347,16 @@ describe("extractBluePassOperatorResponsesFromWhatsAppWebhook", () => {
     ]);
   });
 
+  it("parses the example replies shown in the operator's quote-approved message", () => {
+    const parse = (body: string) =>
+      extractBluePassOperatorResponsesFromWhatsAppWebhook({
+        entry: [{ changes: [{ value: { messages: [{ from: "6285337210180", id: "wamid.example", type: "text", text: { body } }] } }] }]
+      }).map((response) => response.action);
+
+    expect(parse("Slot held. Payment link: https://pay.example/x. Deposit USD 800, balance due 30 days before. Booking ref ABC123.")).toEqual(["payment_ready"]);
+    expect(parse("Booking confirmed. Payment received. Ref ABC123.")).toEqual(["booking_confirmed"]);
+  });
+
   it("treats operator payment received and booking confirmation as a booking-confirmed reply", () => {
     const responses = extractBluePassOperatorResponsesFromWhatsAppWebhook({
       entry: [
