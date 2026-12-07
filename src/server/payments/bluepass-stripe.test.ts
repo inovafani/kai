@@ -130,7 +130,7 @@ describe("BluePass Stripe payment collection", () => {
     });
   }, 45_000);
 
-  it("throws when the quote is not yet payment-ready", async () => {
+  it("throws when the quote has no price yet", async () => {
     const { tenantId, conversationId } = await createTestConversation("checkout-not-ready");
     const created = await createOrReuseBluePassInquiry({
       tenantId,
@@ -152,13 +152,12 @@ describe("BluePass Stripe payment collection", () => {
         operatorPhone: "6281234567299"
       }
     });
-    // Has a real drafted quote (READY_FOR_TRAVELLER) but the operator hasn't sent "payment ready"
-    // yet - this is the actual "not ready for payment" scenario, distinct from "no quote exists".
+    // Has a drafted quote but the operator hasn't given a price (NEEDS_FINAL_PRICE) - the "not ready
+    // for payment" scenario, distinct from "no quote exists". A priced quote is payable straight away.
     await handleBluePassOperatorResponse({
       inquiryId: created.inquiry.id,
       operatorPhone: "6281234567299",
-      action: "counter",
-      counterText: "Available 20 July 2026. Final price USD 3000."
+      action: "accept"
     });
 
     await expect(

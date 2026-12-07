@@ -5,7 +5,7 @@ import {
   finalizeBluePassLedgerForConfirmedBooking,
   markBluePassLedgerEntryPaid
 } from "@/server/bluepass/bluepass-inquiry-repository";
-import { getBluePassQuote } from "@/server/bluepass/bluepass-quote";
+import { getBluePassQuote, notifyBluePassPaymentConfirmed } from "@/server/bluepass/bluepass-quote";
 
 export type BluePassStripeEnv = Record<string, string | undefined>;
 
@@ -28,8 +28,8 @@ export function resolveBluePassStripeWebhookSecret(env: BluePassStripeEnv = proc
 }
 
 /**
- * Creates a real Stripe Checkout Session on BluePass's own account for a quote that's already
- * PAYMENT_READY (the operator has accepted and sent final pricing). This is a plain checkout with
+ * Creates a real Stripe Checkout Session on BluePass's own account for a quote the operator has
+ * priced (accepted and sent a final price). This is a plain checkout with
  * no connected-account params - guests always pay BluePass directly ("separate charges and
  * transfers"); the operator's share is transferred out separately later, after payment succeeds.
  */
@@ -42,7 +42,9 @@ export async function createBluePassCheckoutSession(
   if (!quote) {
     throw new Error(`BluePass quote ${input.quoteId} was not found.`);
   }
-  if (quote.operationalStatus !== "PAYMENT_READY") {
+  // Paying is the traveller's agreement to the price, so a quote that has a price is payable as soon as
+  // the operator has sent it; PAYMENT_READY (operator-typed payment details) stays payable too.
+  if (!["READY_FOR_TRAVELLER", "TRAVELLER_APPROVED", "PAYMENT_READY"].includes(quote.operationalStatus)) {
     throw new Error(
       `BluePass quote ${input.quoteId} is not ready for payment (operational status: ${quote.operationalStatus}).`
     );
@@ -149,6 +151,7 @@ export async function handleBluePassCheckoutSessionCompleted(session: Stripe.Che
   });
 
   await finalizeBluePassLedgerForConfirmedBooking(inquiry);
+  await notifyBluePassPaymentConfirmed({ inquiry });
 }
 
 /** Marks an unpaid checkout session's payment intent EXPIRED once Stripe reports the session lapsed. */

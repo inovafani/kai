@@ -14,12 +14,12 @@ export type OperatorPayoutAccount = {
   payoutMethod: OperatorPayoutMethod;
 };
 
-function resolveBluePassAppUrl() {
+export function resolveBluePassAppUrl() {
   const raw = process.env.BLUEPASS_APP_URL ?? process.env.NEXT_PUBLIC_BLUEPASS_APP_URL;
   return raw?.trim().replace(/\/+$/g, "") || null;
 }
 
-function resolveBluePassAppServiceToken() {
+export function resolveBluePassAppServiceToken() {
   return (
     process.env.BLUEPASS_APP_SERVICE_TOKEN?.trim() ||
     process.env.KAI_ADMIN_TOKEN?.trim() ||

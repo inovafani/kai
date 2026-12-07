@@ -1,11 +1,9 @@
+import { recordPaidCharterOnWebsite } from "@/server/bluepass/bluepass-website-booking";
 import type { BluePassInquiry, Prisma } from "@prisma/client";
 import { calculateConservationContributionCents } from "@/core/bluepass/ledger";
 import { prisma } from "@/lib/prisma";
-import { sendTemplateMessage, sendWhatsAppInteractiveButtons, sendWhatsAppText } from "@/server/whatsapp/client";
+import { sendTemplateMessage, sendWhatsAppText } from "@/server/whatsapp/client";
 import { buildTravellerInquiryUpdateParams, whatsappTemplateNames } from "@/server/whatsapp/templates";
-
-// Sent as the text of the operator's "I've held the spot" button: payment goes through the BluePass quote page.
-export const BLUEPASS_PAY_VIA_BLUEPASS_MARKER = "pay-on-bluepass";
 
 export type BluePassQuoteStatus = "NEEDS_FINAL_PRICE" | "READY_FOR_TRAVELLER" | "TRAVELLER_APPROVED";
 export type BluePassQuoteOperationalStatus = BluePassQuoteStatus | "PAYMENT_READY" | "PAID" | "BOOKING_CONFIRMED";
@@ -210,87 +208,137 @@ async function createQuoteEvent(input: { inquiry: BluePassInquiry; metadata: Blu
 }
 
 async function notifyOperatorQuoteApproved(input: { inquiry: BluePassInquiry; quote: BluePassQuote }) {
-  if (!input.inquiry.operatorPhone) {
-    await createQuoteApprovalNotificationEvent({
+  await sendOperatorQuoteMessage({
+    ...input,
+    eventPrefix: "QUOTE_APPROVAL",
+    body: [
+      `${input.inquiry.travellerName ?? "The traveller"} approved the BluePass quote for ${formatQuoteTrip(input.quote)}.`,
+      "They'll pay through BluePass, and I'll message you the moment it's paid.",
+      input.quote.quoteUrl ? `Quote: ${input.quote.quoteUrl}` : null
+    ]
+  });
+}
+
+async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; quote: BluePassQuote }) {
+  const trip = input.quote.selectedYachtName ?? input.quote.operatorName ?? "your trip";
+
+  await sendTravellerQuoteMessage({
+    ...input,
+    eventPrefix: "QUOTE_APPROVAL",
+    body: `Thanks, your quote for ${trip} is approved. You can pay securely on your quote page to book it. You haven't been charged yet.`,
+    templateStatus: "Quote approved. You can pay securely on your quote page to book."
+  });
+}
+
+/**
+ * Paying is what books the trip: the operator already said yes to the dates and the price, so on a
+ * confirmed payment both sides are told. Called once from the Stripe webhook's first (non-redelivered) run.
+ * The booking is written to the operator's dashboard (blocking the day) through the website; when that
+ * cannot be done (no exact day in the request, website down) the operator is asked to block it by hand. */
+export async function notifyBluePassPaymentConfirmed(input: { inquiry: BluePassInquiry }) {
+  const quote = await getBluePassQuote({ quoteId: input.inquiry.id });
+  if (!quote) return;
+
+  const trip = formatQuoteTrip(quote);
+  const yacht = quote.selectedYachtName ?? quote.operatorName ?? "the operator";
+
+  const website = await recordPaidCharterOnWebsite({ inquiry: input.inquiry, quote });
+  await createQuoteApprovalNotificationEvent({
+    inquiry: input.inquiry,
+    type: `PAYMENT_CONFIRMED_DASHBOARD_${website.status.toUpperCase()}`,
+    metadata: { quoteId: quote.id, ...website }
+  });
+
+  await sendOperatorQuoteMessage({
+    inquiry: input.inquiry,
+    quote,
+    eventPrefix: "PAYMENT_CONFIRMED",
+    body: [
+      `${input.inquiry.travellerName ?? "The traveller"} has paid for ${trip} through BluePass, so the booking is confirmed.`,
+      website.status === "booked"
+        ? website.conflict
+          ? `It's on your BluePass dashboard (${website.reference}), but that day already had a booking, so please check your calendar.`
+          : `It's on your BluePass dashboard (${website.reference}) and the day is blocked, so there's nothing for you to do.`
+        : "Please block the dates in your calendar.",
+      quote.quoteUrl ? `Booking: ${quote.quoteUrl}` : null
+    ]
+  });
+
+  await sendTravellerQuoteMessage({
+    inquiry: input.inquiry,
+    quote,
+    eventPrefix: "PAYMENT_CONFIRMED",
+    body: `Payment received. Your booking with ${yacht} for ${trip} is confirmed, and I've let the operator know.`,
+    templateStatus: "Payment received. Your booking is confirmed and the operator has been told."
+  });
+}
+
+async function sendOperatorQuoteMessage(input: {
+  inquiry: BluePassInquiry;
+  quote: BluePassQuote;
+  eventPrefix: string;
+  body: Array<string | null>;
+}) {
+  const event = (type: string, metadata: Prisma.InputJsonObject) =>
+    createQuoteApprovalNotificationEvent({
       inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_OPERATOR_NOTIFICATION_SKIPPED",
-      metadata: { reason: "operator phone missing", quoteId: input.quote.id }
+      type: `${input.eventPrefix}_OPERATOR_NOTIFICATION_${type}`,
+      metadata
     });
+
+  if (!input.inquiry.operatorPhone) {
+    await event("SKIPPED", { reason: "operator phone missing", quoteId: input.quote.id });
     return;
   }
 
   if (!hasWhatsAppCredentials("ops")) {
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_OPERATOR_NOTIFICATION_SKIPPED",
-      metadata: { reason: "operator WhatsApp credentials missing", quoteId: input.quote.id }
-    });
+    await event("SKIPPED", { reason: "operator WhatsApp credentials missing", quoteId: input.quote.id });
     return;
   }
 
-  const body = [
-    `${input.inquiry.travellerName ?? "The traveller"} approved the BluePass quote for ${formatQuoteTrip(input.quote)}.`,
-    "Please hold the dates on your side, then tap \"I've held the spot\" below. The guest then pays BluePass securely on their quote page.",
-    "Prefer your own payment link? Reply with it instead, e.g. Slot held. Payment link: [link]. Deposit USD 800, balance due 30 days before. Booking ref ABC123.",
-    "Once they've paid, reply: Booking confirmed. Payment received. Ref ABC123.",
-    input.quote.quoteUrl ? `Quote: ${input.quote.quoteUrl}` : null
-  ]
-    .filter(Boolean)
-    .join("\n");
-
   try {
-    const result = await sendWhatsAppInteractiveButtons({
+    const result = await sendWhatsAppText({
       to: input.inquiry.operatorPhone,
       role: "ops",
-      body,
-      buttons: [{ id: `payment_ready:${input.inquiry.id} ${BLUEPASS_PAY_VIA_BLUEPASS_MARKER}`, title: "I've held the spot" }]
+      body: input.body.filter(Boolean).join("\n")
     });
 
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_OPERATOR_NOTIFICATION_SENT",
-      metadata: {
-        quoteId: input.quote.id,
-        providerMessageId: result.providerMessageId,
-        operatorPhone: input.inquiry.operatorPhone
-      }
+    await event("SENT", {
+      quoteId: input.quote.id,
+      providerMessageId: result.providerMessageId,
+      operatorPhone: input.inquiry.operatorPhone
     });
   } catch (error) {
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_OPERATOR_NOTIFICATION_FAILED",
-      metadata: {
-        quoteId: input.quote.id,
-        reason: error instanceof Error ? error.message : "Operator quote approval notification failed."
-      }
+    await event("FAILED", {
+      quoteId: input.quote.id,
+      reason: error instanceof Error ? error.message : "Operator notification failed."
     });
   }
 }
 
-async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; quote: BluePassQuote }) {
-  if (!input.inquiry.travellerPhone) {
-    await createQuoteApprovalNotificationEvent({
+async function sendTravellerQuoteMessage(input: {
+  inquiry: BluePassInquiry;
+  quote: BluePassQuote;
+  eventPrefix: string;
+  body: string;
+  templateStatus: string;
+}) {
+  const event = (type: string, metadata: Prisma.InputJsonObject) =>
+    createQuoteApprovalNotificationEvent({
       inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_TRAVELLER_NOTIFICATION_SKIPPED",
-      metadata: { reason: "traveller phone missing", quoteId: input.quote.id }
+      type: `${input.eventPrefix}_TRAVELLER_NOTIFICATION_${type}`,
+      metadata
     });
+
+  if (!input.inquiry.travellerPhone) {
+    await event("SKIPPED", { reason: "traveller phone missing", quoteId: input.quote.id });
     return;
   }
 
   if (!hasWhatsAppCredentials("kai")) {
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_TRAVELLER_NOTIFICATION_SKIPPED",
-      metadata: { reason: "traveller WhatsApp credentials missing", quoteId: input.quote.id }
-    });
+    await event("SKIPPED", { reason: "traveller WhatsApp credentials missing", quoteId: input.quote.id });
     return;
   }
-
-  const body = [
-    `Thanks, your quote for ${input.quote.selectedYachtName ?? input.quote.operatorName ?? "your trip"} is approved.`,
-    "I've asked the operator to hold your spot and send the payment details, and I'll message you as soon as they do.",
-    "You haven't been charged, and it's not booked until you've paid and they've confirmed."
-  ].join(" ");
 
   try {
     const mode = resolveTravellerQuoteApprovalSendMode();
@@ -308,7 +356,7 @@ async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; q
                   travellerName: input.inquiry.travellerName ?? "BluePass traveller",
                   tripSummary: formatQuoteTrip(input.quote),
                   operatorName: input.quote.selectedYachtName ?? input.quote.operatorName ?? "BluePass operator",
-                  status: "Quote approved. Waiting for the operator to hold your spot and send payment details."
+                  status: input.templateStatus
                 }).map((text) => ({ type: "text", text }))
               }
             ]
@@ -316,27 +364,19 @@ async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; q
         : await sendWhatsAppText({
             to: input.inquiry.travellerPhone,
             role: "kai",
-            body
+            body: input.body
           });
 
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_TRAVELLER_NOTIFICATION_SENT",
-      metadata: {
-        quoteId: input.quote.id,
-        providerMessageId: result.providerMessageId,
-        travellerPhone: input.inquiry.travellerPhone,
-        messageType: mode
-      }
+    await event("SENT", {
+      quoteId: input.quote.id,
+      providerMessageId: result.providerMessageId,
+      travellerPhone: input.inquiry.travellerPhone,
+      messageType: mode
     });
   } catch (error) {
-    await createQuoteApprovalNotificationEvent({
-      inquiry: input.inquiry,
-      type: "QUOTE_APPROVAL_TRAVELLER_NOTIFICATION_FAILED",
-      metadata: {
-        quoteId: input.quote.id,
-        reason: error instanceof Error ? error.message : "Traveller quote approval notification failed."
-      }
+    await event("FAILED", {
+      quoteId: input.quote.id,
+      reason: error instanceof Error ? error.message : "Traveller notification failed."
     });
   }
 }

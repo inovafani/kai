@@ -19,11 +19,7 @@ import {
 } from "@/server/phone/normalize-local-phone";
 import { sendTemplateMessage, sendWhatsAppText } from "@/server/whatsapp/client";
 import { resolveBluePassOperatorDirectoryPhone } from "./bluepass-operator-directory";
-import {
-  BLUEPASS_PAY_VIA_BLUEPASS_MARKER,
-  createBluePassQuoteDraftForOperatorResponse,
-  getBluePassQuote
-} from "./bluepass-quote";
+import { createBluePassQuoteDraftForOperatorResponse, getBluePassQuote } from "./bluepass-quote";
 import {
   buildOperatorInquiryFreeText,
   buildOperatorInquiryTemplatePayload,
@@ -1894,7 +1890,7 @@ async function buildBluePassWhatsAppContextReply(input: {
 
   if (inquiry.status === "COUNTER_OFFERED") {
     return composeBluePassWhatsAppContextReply({
-      deterministicReply: `${yachtName} has come back with a different offer for ${trip}. You can take it, ask for changes or compare other options here: ${quoteUrl}`,
+      deterministicReply: `${yachtName} has come back with a different offer for ${trip}. You can book it by paying on your quote page, ask for changes or compare other options here: ${quoteUrl}`,
       inquiry,
       participant: input.participant,
       latestMessage: input.latestMessage,
@@ -2112,10 +2108,10 @@ function buildOperatorResponseTravellerNotification(input: {
     : " I'm waiting on the details from them and will pass them on as soon as they land.";
 
   if (input.afterAccept) {
-    return `${yachtName} has sent the final price for ${trip}.${details} You can take it, ask for changes or have me compare other options.${quoteLink}`;
+    return `${yachtName} has sent the final price for ${trip}.${details} You can book it by paying on your quote page, ask for changes or have me compare other options.${quoteLink}`;
   }
 
-  return `${yachtName} has come back with a different offer for ${trip}.${details} You can take it, ask for changes or have me compare other options.${quoteLink}`;
+  return `${yachtName} has come back with a different offer for ${trip}.${details} You can book it by paying on your quote page, ask for changes or have me compare other options.${quoteLink}`;
 }
 
 function buildPaymentReadyTravellerNotification(input: { inquiry: BluePassInquiry; paymentText: string }) {
@@ -2136,14 +2132,8 @@ async function handleBluePassPaymentReadyOperatorResponse(input: {
   providerMessageId?: string | null;
   operatorPhone?: string | null;
 }) {
+  const paymentText = input.paymentText?.trim();
   const quote = await getBluePassQuote({ quoteId: input.inquiry.id });
-  // The operator's "I've held the spot" button carries a marker instead of typed details: the guest pays on the quote page.
-  const paymentText =
-    input.paymentText?.trim() === BLUEPASS_PAY_VIA_BLUEPASS_MARKER
-      ? quote?.quoteUrl
-        ? `Pay securely on BluePass: ${quote.quoteUrl}`
-        : "Pay securely on your BluePass quote page."
-      : input.paymentText?.trim();
 
   if (!paymentText) {
     await createBluePassInquiryEvent({

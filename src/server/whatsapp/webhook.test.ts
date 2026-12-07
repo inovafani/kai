@@ -357,39 +357,6 @@ describe("extractBluePassOperatorResponsesFromWhatsAppWebhook", () => {
     expect(parse("Booking confirmed. Payment received. Ref ABC123.")).toEqual(["booking_confirmed"]);
   });
 
-  it("parses the operator's held-the-spot button as a payment-ready command with the BluePass marker", () => {
-    const responses = extractBluePassOperatorResponsesFromWhatsAppWebhook({
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                messages: [
-                  {
-                    from: "6285337210180",
-                    id: "wamid.operator.spot_held",
-                    type: "interactive",
-                    interactive: { button_reply: { id: "payment_ready:cmx123 pay-on-bluepass", title: "I've held the spot" } }
-                  }
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    });
-
-    expect(responses).toEqual([
-      {
-        inquiryId: "cmx123",
-        action: "payment_ready",
-        providerMessageId: "wamid.operator.spot_held",
-        operatorPhone: "6285337210180",
-        counterText: "pay-on-bluepass"
-      }
-    ]);
-  });
-
   it("treats operator payment received and booking confirmation as a booking-confirmed reply", () => {
     const responses = extractBluePassOperatorResponsesFromWhatsAppWebhook({
       entry: [
