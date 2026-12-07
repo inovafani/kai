@@ -31,7 +31,7 @@ export async function recordPaidCharterOnWebsite(
   if (!quote.grossPriceCents || !quote.guests) return { status: "skipped", reason: "quote has no price or guest count" };
 
   try {
-    const response = await (deps.fetcher ?? fetch)(`${baseUrl}/api/kai/charter-bookings`, {
+    const response = await (deps.fetcher ?? fetch)(`${baseUrl}/api/internal/charter-bookings`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({

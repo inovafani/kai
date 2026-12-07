@@ -22,7 +22,7 @@ describe("recordPaidCharterOnWebsite", () => {
     const result = await recordPaidCharterOnWebsite({ inquiry, quote }, { today, fetcher: fetcher as never });
     expect(result).toEqual({ status: "booked", reference: "BP-ABC123", conflict: false });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://web.test/api/kai/charter-bookings");
+    expect(url).toBe("https://web.test/api/internal/charter-bookings");
     expect(JSON.parse(String(init.body))).toMatchObject({ yachtSlug: "aliikai", departsOn: "2026-12-18", guests: 4, totalCents: 890000, inquiryId: "inq1" });
   });
 
