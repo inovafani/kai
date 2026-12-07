@@ -101,9 +101,9 @@ export async function createBluePassCheckoutSession(
 
 /**
  * Stripe webhook handler for a successful guest checkout - marks the BluePassPaymentIntent
- * SUCCEEDED, records a BLUEPASS_PAYMENT_CONFIRMED inquiry event, and finalizes the real commission
- * ledger split (finalizeBluePassLedgerForConfirmedBooking is itself idempotent, so this is safe to
- * run even if the operator's WhatsApp "booking confirmed" message already finalized it).
+ * SUCCEEDED, records a BLUEPASS_PAYMENT_CONFIRMED inquiry event, finalizes the real commission
+ * ledger split, then books the charter on the operator's dashboard and tells both sides. Safe to run
+ * again for the same session: see the note inside.
  */
 export async function handleBluePassCheckoutSessionCompleted(session: Stripe.Checkout.Session) {
   const paymentIntent = await prisma.bluePassPaymentIntent.findUnique({
@@ -114,22 +114,16 @@ export async function handleBluePassCheckoutSessionCompleted(session: Stripe.Che
     console.warn("bluepass_stripe_webhook.unknown_checkout_session", { sessionId: session.id });
     return;
   }
-  if (paymentIntent.status === "SUCCEEDED") {
-    // Stripe redelivers on a non-2xx answer. The status flips before the ledger is finalized below,
-    // so a first run that died in between must still get its ledger on redelivery. Finalizing is
-    // idempotent, so for a fully processed event this is a cheap no-op.
-    const inquiry = await prisma.bluePassInquiry.findUnique({ where: { id: paymentIntent.bluePassInquiryId } });
-    if (inquiry) await finalizeBluePassLedgerForConfirmedBooking(inquiry);
-    return;
-  }
 
   const stripePaymentIntentId =
     typeof session.payment_intent === "string" ? session.payment_intent : paymentIntent.stripePaymentIntentId;
 
-  await prisma.bluePassPaymentIntent.update({
-    where: { id: paymentIntent.id },
-    data: { status: "SUCCEEDED", stripePaymentIntentId }
-  });
+  if (paymentIntent.status !== "SUCCEEDED") {
+    await prisma.bluePassPaymentIntent.update({
+      where: { id: paymentIntent.id },
+      data: { status: "SUCCEEDED", stripePaymentIntentId }
+    });
+  }
 
   const inquiry = await prisma.bluePassInquiry.findUnique({ where: { id: paymentIntent.bluePassInquiryId } });
   if (!inquiry) {
@@ -137,18 +131,28 @@ export async function handleBluePassCheckoutSessionCompleted(session: Stripe.Che
     return;
   }
 
-  await createBluePassInquiryEvent({
-    inquiry,
-    type: "BLUEPASS_PAYMENT_CONFIRMED",
-    fromStatus: inquiry.status,
-    toStatus: inquiry.status,
-    metadata: {
-      stripeCheckoutSessionId: session.id,
-      stripePaymentIntentId: stripePaymentIntentId ?? null,
-      amountCents: paymentIntent.amountCents,
-      currency: paymentIntent.currency
-    }
+  // Stripe redelivers on a non-2xx answer, and the status above flips first, so a redelivery can be the
+  // continuation of a first run that died partway. Everything below therefore runs on every delivery and
+  // skips only what is already done: the event once, the ledger (idempotent), the dashboard booking
+  // (idempotent on the website) and each WhatsApp message once.
+  const recorded = await prisma.bluePassInquiryEvent.findFirst({
+    where: { bluePassInquiryId: inquiry.id, type: "BLUEPASS_PAYMENT_CONFIRMED" },
+    select: { id: true }
   });
+  if (!recorded) {
+    await createBluePassInquiryEvent({
+      inquiry,
+      type: "BLUEPASS_PAYMENT_CONFIRMED",
+      fromStatus: inquiry.status,
+      toStatus: inquiry.status,
+      metadata: {
+        stripeCheckoutSessionId: session.id,
+        stripePaymentIntentId: stripePaymentIntentId ?? null,
+        amountCents: paymentIntent.amountCents,
+        currency: paymentIntent.currency
+      }
+    });
+  }
 
   await finalizeBluePassLedgerForConfirmedBooking(inquiry);
   await notifyBluePassPaymentConfirmed({ inquiry });

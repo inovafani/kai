@@ -232,7 +232,7 @@ async function notifyTravellerQuoteApproved(input: { inquiry: BluePassInquiry; q
 
 /**
  * Paying is what books the trip: the operator already said yes to the dates and the price, so on a
- * confirmed payment both sides are told. Called once from the Stripe webhook's first (non-redelivered) run.
+ * confirmed payment both sides are told. Called from the Stripe webhook on every delivery of the paid session; each step skips what is already done.
  * The booking is written to the operator's dashboard (blocking the day) through the website; when that
  * cannot be done (no exact day in the request, website down) the operator is asked to block it by hand. */
 export async function notifyBluePassPaymentConfirmed(input: { inquiry: BluePassInquiry }) {
@@ -242,17 +242,23 @@ export async function notifyBluePassPaymentConfirmed(input: { inquiry: BluePassI
   const trip = formatQuoteTrip(quote);
   const yacht = quote.selectedYachtName ?? quote.operatorName ?? "the operator";
 
+  // Runs again on a Stripe redelivery. The website books idempotently; the event is written only for a
+  // new outcome, so a charter already on the dashboard is not logged twice.
   const website = await recordPaidCharterOnWebsite({ inquiry: input.inquiry, quote });
-  await createQuoteApprovalNotificationEvent({
-    inquiry: input.inquiry,
-    type: `PAYMENT_CONFIRMED_DASHBOARD_${website.status.toUpperCase()}`,
-    metadata: { quoteId: quote.id, ...website }
-  });
+  const outcome = `PAYMENT_CONFIRMED_DASHBOARD_${website.status.toUpperCase()}`;
+  if (!(await hasInquiryEvent(input.inquiry.id, outcome))) {
+    await createQuoteApprovalNotificationEvent({
+      inquiry: input.inquiry,
+      type: outcome,
+      metadata: { quoteId: quote.id, ...website }
+    });
+  }
 
   await sendOperatorQuoteMessage({
     inquiry: input.inquiry,
     quote,
     eventPrefix: "PAYMENT_CONFIRMED",
+    once: true,
     body: [
       `${input.inquiry.travellerName ?? "The traveller"} has paid for ${trip} through BluePass, so the booking is confirmed.`,
       website.status === "booked"
@@ -268,6 +274,7 @@ export async function notifyBluePassPaymentConfirmed(input: { inquiry: BluePassI
     inquiry: input.inquiry,
     quote,
     eventPrefix: "PAYMENT_CONFIRMED",
+    once: true,
     body: `Payment received. Your booking with ${yacht} for ${trip} is confirmed, and I've let the operator know.`,
     templateStatus: "Payment received. Your booking is confirmed and the operator has been told."
   });
@@ -277,6 +284,8 @@ async function sendOperatorQuoteMessage(input: {
   inquiry: BluePassInquiry;
   quote: BluePassQuote;
   eventPrefix: string;
+  /** Skip when this message was already sent for the inquiry, so a repeated webhook does not message twice. */
+  once?: boolean;
   body: Array<string | null>;
 }) {
   const event = (type: string, metadata: Prisma.InputJsonObject) =>
@@ -285,6 +294,8 @@ async function sendOperatorQuoteMessage(input: {
       type: `${input.eventPrefix}_OPERATOR_NOTIFICATION_${type}`,
       metadata
     });
+
+  if (input.once && (await hasInquiryEvent(input.inquiry.id, `${input.eventPrefix}_OPERATOR_NOTIFICATION_SENT`))) return;
 
   if (!input.inquiry.operatorPhone) {
     await event("SKIPPED", { reason: "operator phone missing", quoteId: input.quote.id });
@@ -320,6 +331,7 @@ async function sendTravellerQuoteMessage(input: {
   inquiry: BluePassInquiry;
   quote: BluePassQuote;
   eventPrefix: string;
+  once?: boolean;
   body: string;
   templateStatus: string;
 }) {
@@ -329,6 +341,8 @@ async function sendTravellerQuoteMessage(input: {
       type: `${input.eventPrefix}_TRAVELLER_NOTIFICATION_${type}`,
       metadata
     });
+
+  if (input.once && (await hasInquiryEvent(input.inquiry.id, `${input.eventPrefix}_TRAVELLER_NOTIFICATION_SENT`))) return;
 
   if (!input.inquiry.travellerPhone) {
     await event("SKIPPED", { reason: "traveller phone missing", quoteId: input.quote.id });
@@ -379,6 +393,14 @@ async function sendTravellerQuoteMessage(input: {
       reason: error instanceof Error ? error.message : "Traveller notification failed."
     });
   }
+}
+
+async function hasInquiryEvent(inquiryId: string, type: string) {
+  const found = await prisma.bluePassInquiryEvent.findFirst({
+    where: { bluePassInquiryId: inquiryId, type },
+    select: { id: true }
+  });
+  return Boolean(found);
 }
 
 async function createQuoteApprovalNotificationEvent(input: {

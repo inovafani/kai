@@ -219,6 +219,31 @@ describe("BluePass Stripe payment collection", () => {
     expect(paidEvents).toHaveLength(1);
   }, 45_000);
 
+  it("finishes a first run that died after marking the intent SUCCEEDED", async () => {
+    const quoteId = await createPaymentReadyInquiry("checkout-crash-recovery");
+    const sessionId = `cs_test_${randomUUID()}`;
+    await createBluePassCheckoutSession(
+      { quoteId },
+      { stripeClient: fakeStripeClient(sessionId), env: { BLUEPASS_APP_URL: "https://bluepass.co" } }
+    );
+    // The state a crashed first delivery leaves behind: status flipped, nothing else recorded.
+    await prisma.bluePassPaymentIntent.update({
+      where: { stripeCheckoutSessionId: sessionId },
+      data: { status: "SUCCEEDED" }
+    });
+
+    await handleBluePassCheckoutSessionCompleted({ id: sessionId, payment_intent: `pi_test_${randomUUID()}` } as never);
+
+    const paidEvents = await prisma.bluePassInquiryEvent.findMany({
+      where: { bluePassInquiryId: quoteId, type: "BLUEPASS_PAYMENT_CONFIRMED" }
+    });
+    const dashboardEvents = await prisma.bluePassInquiryEvent.findMany({
+      where: { bluePassInquiryId: quoteId, type: { startsWith: "PAYMENT_CONFIRMED_DASHBOARD_" } }
+    });
+    expect(paidEvents).toHaveLength(1);
+    expect(dashboardEvents.length).toBeGreaterThan(0);
+  }, 45_000);
+
   it("marks a pending payment intent expired", async () => {
     const quoteId = await createPaymentReadyInquiry("checkout-expired");
     const sessionId = `cs_test_${randomUUID()}`;
