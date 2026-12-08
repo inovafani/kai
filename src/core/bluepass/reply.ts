@@ -565,7 +565,7 @@ function buildSelectedYachtMissingFieldsReply(input: {
       return `${contactOpener} Pop your details in the form below so the operator can get back to you.`;
     }
 
-    return `${contactOpener} When you're ready, send me your ${formatNaturalList(contactFields)} and I'll get your enquiry to the operator. I've already got this WhatsApp number for follow-up.`;
+    return `${contactOpener} When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\n${contactTemplate(contactFields)}\n\nI've already got this WhatsApp number for follow-up.`;
   }
 
   return `${intro} ${bookingTruth}`;
@@ -576,6 +576,11 @@ function buildSelectedYachtMissingFieldsReply(input: {
  * traveller doesn't have to scroll back to find what's next. Null once everything's in: whether it's
  * already been sent isn't something this line can know.
  */
+/** "Name:" / "Email:" lines the traveller can copy, fill in and send back; intent.ts reads that shape. */
+function contactTemplate(fields: string[]) {
+  return fields.map((field) => `${field[0].toUpperCase()}${field.slice(1)}:`).join("\n");
+}
+
 export function buildBluePassEnquiryReminder(input: {
   yachtName: string;
   missingFields: BluePassRequiredInquiryField[];
@@ -605,7 +610,7 @@ export function buildBluePassEnquiryReminder(input: {
   }
 
   if (contactFields.length > 0) {
-    return `When you're ready, send me your ${formatNaturalList(contactFields)} and I'll get your enquiry to the operator.`;
+    return `When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\n${contactTemplate(contactFields)}`;
   }
 
   return input.readyToSend ? `When you're ready, just say yes and I'll send your ${input.yachtName} enquiry to the operator.` : null;

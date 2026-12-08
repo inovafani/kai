@@ -157,6 +157,23 @@ describe("bare phone numbers", () => {
     const intent = extractBluePassInquiryIntent(["19 July 2026 for 4 people, budget USD 10000"]);
     expect(intent.travellerPhone).toBeUndefined();
   });
+  it("reads the Name:/Email: template Kai asks the traveller to copy", () => {
+    const filled = extractBluePassInquiryIntent(["Name: Tom Test\nEmail: tom@example.com"]);
+    expect(filled.travellerName).toBe("Tom Test");
+    expect(filled.travellerEmail).toBe("tom@example.com");
+    expect(extractBluePassInquiryIntent(["name : Maya Chen", "email : maya@example.com"]).travellerName).toBe("Maya Chen");
+  });
+
+  it("does not take the next template line as the name when Name is left blank", () => {
+    expect(extractBluePassInquiryIntent(["Name:\nEmail: tom@example.com"]).travellerName).toBeUndefined();
+  });
+
+  it("does not swallow the word 'and' into the name when the email follows", () => {
+    const intent = extractBluePassInquiryIntent(["name is Instinct and email is instinct@gmail.com"]);
+    expect(intent.travellerName).toBe("Instinct");
+    expect(intent.travellerEmail).toBe("instinct@gmail.com");
+  });
+
   it("keeps the name once the traveller sends something after it", () => {
     const intent = extractBluePassInquiryIntent(["my name is Tom Test", "tom.test@example.com", "Send enquiry"]);
     expect(intent.travellerName).toBe("Tom Test");

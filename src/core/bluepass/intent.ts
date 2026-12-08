@@ -121,7 +121,7 @@ export function extractBluePassInquiryIntent(
   // The `m` flag matters: messages are joined with newlines, and without it `$` only matched the very
   // end of the whole chat, so the name was forgotten as soon as the traveller sent anything after it.
   const nameMatch = text.match(
-    /\b(?:my name is|name is|i am|i'm)\s+([A-Za-z][A-Za-z' -]{1,60})(?=,|\.|$|\s+(?:email|phone|whatsapp)\b)/im
+    /\b(?:my name is|name is|i am|i'm|name[ \t]*[:=-])[ \t]*([A-Za-z][A-Za-z' -]{1,60}?)(?=,|\.|$|\s+(?:email|phone|whatsapp|and)\b)/im
   );
   if (nameMatch) intent.travellerName = nameMatch[1].trim();
   else {

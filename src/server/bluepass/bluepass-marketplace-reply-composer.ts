@@ -50,7 +50,7 @@ export async function composeBluePassMarketplaceAssistantReply(input: {
   // A mid-enquiry reminder ("When you're ready, just tell me your dates...") is the traveller's way
   // back into their enquiry after a side question, so a rewrite has to keep it word for word.
   const enquiryReminder = input.deterministicReply.match(
-    /When you're ready, (?:just tell me|just say yes|pop your details|send me your)[^.]*\./
+    /When you're ready, (?:just tell me|just say yes|pop your details|send me your|copy this)[^.]*\./
   )?.[0];
   const requiredFacts = [
     ...(conciergeMode ? [] : buildMarketplaceRequiredFacts(input.marketplaceResult, input.deterministicReply)),

@@ -435,7 +435,7 @@ describe("buildBluePassEnquiryReminder", () => {
       "When you're ready, pop your details in the form below and I'll get your enquiry to the operator."
     );
     expect(buildBluePassEnquiryReminder({ yachtName: "Alila Purnama", missingFields: ["travellerName", "travellerEmail"] })).toBe(
-      "When you're ready, send me your name and email and I'll get your enquiry to the operator."
+      "When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\nName:\nEmail:"
     );
   });
 
