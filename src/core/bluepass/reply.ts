@@ -565,7 +565,7 @@ function buildSelectedYachtMissingFieldsReply(input: {
       return `${contactOpener} Pop your details in the form below so the operator can get back to you.`;
     }
 
-    return `${contactOpener} When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\n${contactTemplate(contactFields)}\n\nI've already got this WhatsApp number for follow-up.`;
+    return `${contactOpener} I've already got this WhatsApp number for follow-up. When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\n${contactTemplate(contactFields)}`;
   }
 
   return `${intro} ${bookingTruth}`;

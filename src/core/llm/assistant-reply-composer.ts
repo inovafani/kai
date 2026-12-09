@@ -193,7 +193,7 @@ function removeRepeatedUserMessage(reply: string, latestUserMessage?: string | n
     return reply;
   }
 
-  return reply.replace(new RegExp(userMessage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "").replace(/\s{2,}/g, " ");
+  return reply.replace(new RegExp(userMessage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "").replace(/[ \t]{2,}/g, " ");
 }
 
 function limitQuestions(reply: string) {

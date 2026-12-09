@@ -222,6 +222,23 @@ describe("assistant reply composer", () => {
     );
   });
 
+  it("keeps the blank line before a Name:/Email: template", async () => {
+    const reply =
+      "Nice, Aliikai it is. When you're ready, copy this, fill it in and send it back, and I'll get your enquiry to the operator.\n\nName:\nEmail:";
+    const result = await composeAssistantReply({
+      deterministicReply: reply,
+      requiredFacts: ["Aliikai"],
+      latestUserMessage: "Hi, I'd like to charter Aliikai in Raja Ampat on 18 December for 4 people",
+      llmClient: {
+        async composeReply() {
+          return reply;
+        }
+      }
+    });
+
+    expect(result.reply).toContain("operator.\n\nName:\nEmail:");
+  });
+
   it("removes repeated greetings from LLM rewrites after the welcome message", async () => {
     const result = await composeAssistantReply({
       deterministicReply:
