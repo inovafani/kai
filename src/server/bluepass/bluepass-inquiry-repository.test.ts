@@ -1097,7 +1097,7 @@ describe("bluepass inquiry repository", () => {
     expect(result.operatorFollowUp).toMatchObject({
       requested: true
     });
-    expect(result.operatorFollowUp?.prompt).toContain("Available 18 July");
+    expect(result.operatorFollowUp?.prompt).toMatch(/Available (\d{1,2} [A-Z][a-z]+|\[date\])\./);
     expect(result.operatorFollowUp?.prompt).not.toContain(`counter:${created.inquiry.id}`);
     expect(messages).toEqual([]);
     expect(event?.metadata).toMatchObject({

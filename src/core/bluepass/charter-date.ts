@@ -39,3 +39,11 @@ function validDay(year: number, month: number, day: number): string | null {
   const ok = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
   return ok ? `${year}-${pad(month)}-${pad(day)}` : null;
 }
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-12-18" as "18 December", the shape an operator can copy into "Available 18 December." */
+export function dayAndMonth(isoDay: string): string {
+  const [, month, day] = isoDay.split("-").map(Number);
+  return `${day} ${MONTH_NAMES[month - 1]}`;
+}

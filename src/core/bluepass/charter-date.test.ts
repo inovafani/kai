@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charterStartDate } from "./charter-date";
+import { charterStartDate, dayAndMonth } from "./charter-date";
 
 const today = new Date("2026-12-07T10:00:00Z");
 
@@ -24,4 +24,11 @@ describe("charterStartDate", () => {
       expect(charterStartDate(text, today)).toBeNull();
     }
   );
+});
+
+describe("dayAndMonth", () => {
+  it("writes a day the way an operator would reply with it", () => {
+    expect(dayAndMonth("2026-12-18")).toBe("18 December");
+    expect(dayAndMonth("2027-03-05")).toBe("5 March");
+  });
 });

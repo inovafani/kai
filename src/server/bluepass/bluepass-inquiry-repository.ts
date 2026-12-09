@@ -1,5 +1,6 @@
 import type { BluePassInquiry, Prisma } from "@prisma/client";
 import { findBluePassAlternativeYachts, type BluePassYachtCard } from "@/core/bluepass/catalog";
+import { charterStartDate, dayAndMonth } from "@/core/bluepass/charter-date";
 import { buildBluePassDispatchText } from "@/core/bluepass/dispatch";
 import type { BluePassInquiryIntent } from "@/core/bluepass/intent";
 import { calculateBluePassLedgerEstimate, calculateBluePassLedgerSplit, marketForCurrency, type BluePassLedgerCurrency } from "@/core/bluepass/ledger";
@@ -19,7 +20,7 @@ import {
 } from "@/server/phone/normalize-local-phone";
 import { sendTemplateMessage, sendWhatsAppText } from "@/server/whatsapp/client";
 import { resolveBluePassOperatorDirectoryPhone } from "./bluepass-operator-directory";
-import { createBluePassQuoteDraftForOperatorResponse, getBluePassQuote } from "./bluepass-quote";
+import { createBluePassQuoteDraftForOperatorResponse, getBluePassQuote, parseCounterDate } from "./bluepass-quote";
 import {
   buildOperatorInquiryFreeText,
   buildOperatorInquiryTemplatePayload,
@@ -946,10 +947,14 @@ export async function handleBluePassOperatorResponse(
   // Compare-and-set: concurrent operator replies (different message ids, e.g. Meta delivering
   // two webhooks at once) both pass the read-side status guard, but only one can move the
   // inquiry. The loser re-reads and re-applies the guard instead of double-notifying.
+  // A counter that names a day ("Available 20 December") replaces the traveller's, so every message
+  // that quotes the trip's date from here on says the day that was actually offered.
+  const counterDate = input.action === "counter" ? parseCounterDate(input.counterText ?? "") : null;
   const transition = await prisma.bluePassInquiry.updateMany({
     where: { id: inquiry.id, status: inquiry.status },
     data: {
-      status: nextStatus
+      status: nextStatus,
+      ...(counterDate ? { dateWindow: counterDate } : {})
     }
   });
   if (transition.count === 0) {
@@ -2875,9 +2880,12 @@ async function requestOperatorCounterDetails(input: {
   providerMessageId?: string | null;
   operatorPhone?: string | null;
 }) {
+  // The traveller's own day when it is one exact day, so the example is not a date from another month.
+  const requestedDay = charterStartDate(input.inquiry.dateWindow);
+  const exampleDay = requestedDay ? dayAndMonth(requestedDay) : "[date]";
   return sendOperatorPriceFollowUpPrompt({
     ...input,
-    intro: `Happy to hear your offer for ${input.inquiry.travellerName ?? "this traveller"}'s ${input.inquiry.selectedYachtName ?? "BluePass"} enquiry. Reply with the date you can do and your final price, e.g. "Available 18 July. USD 3,900. Includes meals and crew."`,
+    intro: `Happy to hear your offer for ${input.inquiry.travellerName ?? "this traveller"}'s ${input.inquiry.selectedYachtName ?? "BluePass"} enquiry. Reply with the date you can do and your final price, e.g. "Available ${exampleDay}. USD 3,900. Includes meals and crew."`,
     requestedEventType: "OPERATOR_COUNTER_DETAILS_REQUESTED",
     requestFailedEventType: "OPERATOR_COUNTER_DETAILS_REQUEST_FAILED"
   });

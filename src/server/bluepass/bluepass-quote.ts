@@ -480,7 +480,7 @@ function parsePrice(text?: string | null) {
   };
 }
 
-function parseCounterDate(text: string) {
+export function parseCounterDate(text: string) {
   const availableMatch = text.match(
     /\bAvailable\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(January|February|March|April|May|June|July|August|September|October|November|December)(?:\s+\d{4})?/i
   );
